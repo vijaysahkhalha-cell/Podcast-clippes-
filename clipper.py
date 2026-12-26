@@ -1,34 +1,29 @@
-import os
 import json
+import os
 import subprocess
 import sys
-from youtube_transcript_api import YouTubeTranscriptApi
 from google import genai
 
 YOUTUBE_URL = sys.argv[1]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 
-def extract_video_id(url):
-    if "v=" in url:
-        return url.split("v=")[1].split("&")[0]
-    if "youtu.be/" in url:
-        return url.split("youtu.be/")[1].split("?")[0]
-    return url
 
-def get_transcript_text(video_id):
-    ytt_api = YouTubeTranscriptApi()
-    fetched = ytt_api.fetch(video_id, languages=["en", "hi", "en-IN"])
-    lines = []
-    for entry in fetched:
-        start = int(entry.start)
-        text = entry.text.replace("\n", " ")
-        lines.append(f"[{start}s] {text}")
-    return "\n".join(lines)
+def load_transcript():
+    env_text = os.environ.get("TRANSCRIPT_INPUT", "").strip()
+    if env_text:
+        return env_text
+    if os.path.exists("transcript.txt"):
+        with open("transcript.txt", "r", encoding="utf-8") as f:
+            return f.read().strip()
+    raise RuntimeError(
+        "No transcript provided. Paste transcript_text in workflow_dispatch or add transcript.txt to the repo."
+    )
+
 
 def find_best_30s_clip(transcript_text):
     client = genai.Client(api_key=GEMINI_API_KEY)
     prompt = f"""
-You are a viral YouTube Shorts editor. Below is a timestamped transcript of a long podcast.
+You are a viral YouTube Shorts editor. Below is a transcript (with timestamps if available) of a long podcast.
 Find the SINGLE BEST 30-second moment (between 25 and 35 seconds long) that has:
 - An immediate curiosity or controversy hook in the first 3 seconds
 - A complete, punchy thought or story (no mid-sentence cutoffs)
@@ -47,32 +42,46 @@ Transcript:
     raw = response.text.strip().replace("```json", "").replace("```", "").strip()
     return json.loads(raw)
 
+
 def download_and_cut(url, start_sec, end_sec, out_file="best_short.mp4"):
     raw_file = "raw_clip.mp4"
     cmd_dl = [
         "yt-dlp",
-        "--download-sections", f"*{start_sec}-{end_sec}",
-        "-f", "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]",
+        "--download-sections",
+        f"*{start_sec}-{end_sec}",
+        "-f",
+        "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]",
         "--force-keyframes-at-cuts",
-        "-o", raw_file,
-        url
+        "-o",
+        raw_file,
+        url,
     ]
     subprocess.run(cmd_dl, check=True)
 
     cmd_crop = [
-        "ffmpeg", "-y", "-i", raw_file,
-        "-vf", "crop=ih*9/16:ih,scale=1080:1920",
-        "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-        "-c:a", "aac", "-b:a", "192k",
-        out_file
+        "ffmpeg",
+        "-y",
+        "-i",
+        raw_file,
+        "-vf",
+        "crop=ih*9/16:ih,scale=1080:1920",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "fast",
+        "-crf",
+        "20",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "192k",
+        out_file,
     ]
     subprocess.run(cmd_crop, check=True)
 
-if __name__ == "__main__":
-    vid_id = extract_video_id(YOUTUBE_URL)
-    print(f"Fetching transcript for {vid_id}...")
-    transcript = get_transcript_text(vid_id)
 
+if __name__ == "__main__":
+    transcript = load_transcript()
     print("Finding best 30-second viral clip...")
     best = find_best_30s_clip(transcript)
     print("Selected clip:", json.dumps(best, indent=2))
