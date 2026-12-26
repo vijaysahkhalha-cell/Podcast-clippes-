@@ -16,12 +16,12 @@ def extract_video_id(url):
     return url
 
 def get_transcript_text(video_id):
-    # Fetches YouTube captions instantly (much faster than Whisper for 4-hr pods)
-    transcript = YouTubeTranscriptApi.get_transcript(video_id, languages=["en", "hi", "en-IN"])
+    ytt_api = YouTubeTranscriptApi()
+    fetched = ytt_api.fetch(video_id, languages=["en", "hi", "en-IN"])
     lines = []
-    for entry in transcript:
-        start = int(entry["start"])
-        text = entry["text"].replace("\n", " ")
+    for entry in fetched:
+        start = int(entry.start)
+        text = entry.text.replace("\n", " ")
         lines.append(f"[{start}s] {text}")
     return "\n".join(lines)
 
@@ -48,8 +48,6 @@ Transcript:
     return json.loads(raw)
 
 def download_and_cut(url, start_sec, end_sec, out_file="best_short.mp4"):
-    duration = end_sec - start_sec
-    # Download ONLY the 30-second section (saves huge time & bandwidth)
     raw_file = "raw_clip.mp4"
     cmd_dl = [
         "yt-dlp",
@@ -61,7 +59,6 @@ def download_and_cut(url, start_sec, end_sec, out_file="best_short.mp4"):
     ]
     subprocess.run(cmd_dl, check=True)
 
-    # Center-crop to 9:16 vertical (1080x1920)
     cmd_crop = [
         "ffmpeg", "-y", "-i", raw_file,
         "-vf", "crop=ih*9/16:ih,scale=1080:1920",
@@ -75,11 +72,11 @@ if __name__ == "__main__":
     vid_id = extract_video_id(YOUTUBE_URL)
     print(f"Fetching transcript for {vid_id}...")
     transcript = get_transcript_text(vid_id)
-    
+
     print("Finding best 30-second viral clip...")
     best = find_best_30s_clip(transcript)
     print("Selected clip:", json.dumps(best, indent=2))
-    
+
     download_and_cut(YOUTUBE_URL, best["start"], best["end"])
     with open("clip_info.json", "w") as f:
         json.dump(best, f, indent=2)
