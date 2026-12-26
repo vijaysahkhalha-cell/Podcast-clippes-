@@ -7,6 +7,11 @@ on:
         description: "YouTube Podcast URL"
         required: true
         type: string
+      transcript_text:
+        description: "Paste transcript (optional if transcript.txt is in repo)"
+        required: false
+        type: string
+        default: ""
 
 jobs:
   clip:
@@ -23,11 +28,12 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install yt-dlp youtube-transcript-api google-genai
+          pip install yt-dlp google-genai
 
       - name: Run clipper script
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          TRANSCRIPT_INPUT: ${{ inputs.transcript_text }}
         run: python clipper.py "${{ inputs.youtube_url }}"
 
       - name: Upload 30s Vertical Short
