@@ -1,0 +1,39 @@
+name: Clip Podcast Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      youtube_url:
+        description: "YouTube Podcast URL"
+        required: true
+        type: string
+
+jobs:
+  clip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          pip install yt-dlp youtube-transcript-api google-genai
+
+      - name: Run clipper script
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python clipper.py "${{ inputs.youtube_url }}"
+
+      - name: Upload 30s Vertical Short
+        uses: actions/upload-artifact@v4
+        with:
+          name: short-clip
+          path: |
+            best_short.mp4
+            clip_info.json
